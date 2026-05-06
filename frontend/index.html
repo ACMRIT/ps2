@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Delivery Dispatch — Live Dashboard</title>
+  <meta name="description" content="Real-time visualisation of the Smart Delivery Dispatch System — orders, agents, SLA metrics and workload fairness." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ── Top Navigation Bar ──────────────────────────────────────────────── -->
+<header class="topbar">
+  <div class="topbar__brand">
+    <div class="topbar__icon">⚡</div>
+    <span class="topbar__title">TOP-G</span>
+    <span class="topbar__sub">Smart Delivery Dispatch System</span>
+  </div>
+  <div class="topbar__controls">
+    <a href="map.html" class="topbar__nav-link" style="color:#a89fff">🗺 Map Sim</a>
+    <a href="graph.html" class="topbar__nav-link" style="color:#20d45e">📊 Graph</a>
+    <div class="sim-status" id="simStatus">
+      <span class="sim-status__dot"></span>
+      <span class="sim-status__label">Ready</span>
+    </div>
+    <div class="sim-time" id="simTimeDisplay">T+00:00</div>
+    <button class="btn btn--primary" id="btnRun">▶ Run Simulation</button>
+    <button class="btn btn--ghost" id="btnReset">↺ Reset</button>
+    <button class="btn btn--ghost" id="btnTheme" title="Switch Theme">🌓</button>
+    <button class="btn btn--ghost" id="btnSpeed" title="Toggle Speed">1×</button>
+  </div>
+</header>
+
+<!-- ── Main Layout ────────────────────────────────────────────────────── -->
+<main class="layout">
+
+  <!-- LEFT: Grid Map + Order Queue -->
+  <aside class="panel panel--left">
+
+    <!-- Grid Map -->
+    <section class="card card--map">
+      <div class="card__header">
+        <h2 class="card__title">🗺 Environment Grid</h2>
+        <div class="map-legend">
+          <span class="legend-dot legend-dot--agent"></span>Agent
+          <span class="legend-dot legend-dot--order-high"></span>High
+          <span class="legend-dot legend-dot--order-normal"></span>Normal
+          <span class="legend-dot legend-dot--order-low"></span>Low
+          <span class="legend-dot legend-dot--delivered"></span>Done
+        </div>
+      </div>
+      <div class="map-wrapper">
+        <canvas id="gridCanvas" width="376" height="376"></canvas>
+      </div>
+      <div class="map-tick-info">
+        <span id="mapTick">Tick: 0</span>
+        <span id="mapPending">Pending: 0</span>
+        <span id="mapInFlight">In-Transit: 0</span>
+      </div>
+    </section>
+
+    <!-- Order Queue -->
+    <section class="card card--queue">
+      <div class="card__header">
+        <h2 class="card__title">📋 Order Queue</h2>
+        <div class="queue-filters">
+          <button class="filter-btn active" data-filter="all">All</button>
+          <button class="filter-btn" data-filter="PENDING">Pending</button>
+          <button class="filter-btn" data-filter="ASSIGNED">Assigned</button>
+          <button class="filter-btn" data-filter="IN_TRANSIT">Transit</button>
+          <button class="filter-btn" data-filter="DELIVERED">Done</button>
+        </div>
+      </div>
+      <div class="queue-list" id="orderQueue"></div>
+    </section>
+
+  </aside>
+
+  <!-- CENTRE: Metrics Dashboard -->
+  <section class="panel panel--centre">
+
+    <!-- KPI Row -->
+    <div class="kpi-row">
+      <div class="kpi-card" id="kpiDelivered">
+        <div class="kpi-card__icon">📦</div>
+        <div class="kpi-card__value" id="kpiDeliveredVal">0</div>
+        <div class="kpi-card__label">Delivered</div>
+        <div class="kpi-card__sub" id="kpiDeliveredSub">of 150 orders</div>
+      </div>
+      <div class="kpi-card kpi-card--green" id="kpiSLA">
+        <div class="kpi-card__icon">✅</div>
+        <div class="kpi-card__value" id="kpiSLAVal">—</div>
+        <div class="kpi-card__label">SLA Compliance</div>
+        <div class="kpi-card__sub" id="kpiSLASub">0 violations</div>
+      </div>
+      <div class="kpi-card kpi-card--blue" id="kpiAvgTime">
+        <div class="kpi-card__icon">⏱</div>
+        <div class="kpi-card__value" id="kpiAvgTimeVal">—</div>
+        <div class="kpi-card__label">Avg Delivery</div>
+        <div class="kpi-card__sub" id="kpiAvgTimeSub">minutes</div>
+      </div>
+      <div class="kpi-card kpi-card--purple" id="kpiFairness">
+        <div class="kpi-card__icon">⚖</div>
+        <div class="kpi-card__value" id="kpiFairnessVal">—</div>
+        <div class="kpi-card__label">Workload Std</div>
+        <div class="kpi-card__sub" id="kpiFairnessSub">assignment spread</div>
+      </div>
+      <div class="kpi-card kpi-card--orange" id="kpiLatency">
+        <div class="kpi-card__icon">⚡</div>
+        <div class="kpi-card__value" id="kpiLatencyVal">—</div>
+        <div class="kpi-card__label">Avg Latency</div>
+        <div class="kpi-card__sub">ms per decision</div>
+      </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="charts-row">
+      <!-- Delivery time chart -->
+      <div class="card card--chart">
+        <div class="card__header">
+          <h2 class="card__title">📈 Delivery Time by Priority</h2>
+        </div>
+        <canvas id="chartDelivery" height="160"></canvas>
+      </div>
+
+      <!-- SLA compliance ring -->
+      <div class="card card--chart card--ring">
+        <div class="card__header">
+          <h2 class="card__title">🎯 SLA Compliance</h2>
+        </div>
+        <div class="ring-wrapper">
+          <canvas id="chartSLA" width="170" height="170"></canvas>
+          <div class="ring-centre" id="ringCentreText">—</div>
+        </div>
+        <div class="ring-legend">
+          <span class="ring-legend__dot ring-legend__dot--ok"></span>On time
+          <span class="ring-legend__dot ring-legend__dot--bad"></span>Violated
+        </div>
+      </div>
+    </div>
+
+    <!-- Throughput timeline -->
+    <div class="card card--chart card--full">
+      <div class="card__header">
+        <h2 class="card__title">📉 Throughput Timeline</h2>
+        <span class="card__badge" id="throughputBadge">0 orders/min</span>
+      </div>
+      <canvas id="chartThroughput" height="110"></canvas>
+    </div>
+
+    <!-- Scoring weights tuner -->
+    <div class="card card--weights">
+      <div class="card__header">
+        <h2 class="card__title">⚙ Scoring Weights</h2>
+        <button class="btn btn--ghost btn--sm" id="btnApplyWeights">Apply</button>
+      </div>
+      <div class="weights-grid">
+        <div class="weight-item">
+          <label>Delivery Time</label>
+          <input type="range" id="wTime" min="0" max="100" value="35" />
+          <span id="wTimeVal">35%</span>
+        </div>
+        <div class="weight-item">
+          <label>SLA Risk</label>
+          <input type="range" id="wSLA" min="0" max="100" value="30" />
+          <span id="wSLAVal">30%</span>
+        </div>
+        <div class="weight-item">
+          <label>Workload</label>
+          <input type="range" id="wLoad" min="0" max="100" value="20" />
+          <span id="wLoadVal">20%</span>
+        </div>
+        <div class="weight-item">
+          <label>Priority</label>
+          <input type="range" id="wPri" min="0" max="100" value="10" />
+          <span id="wPriVal">10%</span>
+        </div>
+        <div class="weight-item">
+          <label>Rating</label>
+          <input type="range" id="wRating" min="0" max="100" value="5" />
+          <span id="wRatingVal">5%</span>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- RIGHT: Agent Registry + Event Log -->
+  <aside class="panel panel--right">
+
+    <!-- Agent Registry -->
+    <section class="card card--agents">
+      <div class="card__header">
+        <h2 class="card__title">🤖 Agent Registry</h2>
+        <span class="card__badge" id="agentAvailBadge">25 available</span>
+      </div>
+      <div class="agents-grid" id="agentGrid"></div>
+    </section>
+
+    <!-- Workload bar chart -->
+    <section class="card card--workload">
+      <div class="card__header">
+        <h2 class="card__title">📊 Workload Distribution</h2>
+      </div>
+      <canvas id="chartWorkload" height="180"></canvas>
+    </section>
+
+    <!-- Event Log -->
+    <section class="card card--log">
+      <div class="card__header">
+        <h2 class="card__title">📜 Event Log</h2>
+        <button class="btn btn--ghost btn--sm" id="btnClearLog">Clear</button>
+      </div>
+      <div class="log-list" id="eventLog"></div>
+    </section>
+
+  </aside>
+
+</main>
+
+<!-- ── Metrics Export Modal ───────────────────────────────────────────── -->
+<div class="modal-overlay" id="exportModal">
+  <div class="modal">
+    <div class="modal__header">
+      <h3>📤 Export Metrics JSON (Issue 15)</h3>
+      <button class="modal__close" id="btnCloseModal">✕</button>
+    </div>
+    <pre class="modal__code" id="exportJSON"></pre>
+    <div class="modal__footer">
+      <button class="btn btn--primary" id="btnDownloadJSON">⬇ Download JSON</button>
+      <button class="btn btn--ghost" id="btnCloseModal2">Close</button>
+    </div>
+  </div>
+</div>
+<button class="fab" id="btnExport" title="Export Metrics">📊</button>
+
+<script src="simulation.js"></script>
+<script src="app.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

@@ -5,4 +5,8 @@ default_sla_minutes,50
 priority_weight_high,1.5
 priority_weight_normal,1.0
 priority_weight_low,0.8
-
+weight_delivery_time,0.35
+weight_sla_risk,0.30
+weight_workload,0.20
+weight_priority,0.10
+weight_rating,0.05
