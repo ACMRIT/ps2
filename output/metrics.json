@@ -1,0 +1,62 @@
+{
+  "metadata": {
+    "timestamp": "2026-05-06T07:19:51.246314+00:00",
+    "dataset": "orders",
+    "total_orders_delivered": 150,
+    "total_sla_violations": 0
+  },
+  "delivery_time": {
+    "overall": {
+      "count": 150,
+      "mean": 13.74,
+      "std": 4.153
+    },
+    "by_priority": {
+      "high": {
+        "count": 51,
+        "mean": 13.49,
+        "std": 4.96
+      },
+      "normal": {
+        "count": 50,
+        "mean": 15.26,
+        "std": 3.665
+      },
+      "low": {
+        "count": 49,
+        "mean": 12.449,
+        "std": 3.064
+      }
+    }
+  },
+  "sla_compliance": {
+    "compliance_rate": 1.0,
+    "violation_rate": 0.0,
+    "avg_sla_margin_minutes": 37.767,
+    "violations_by_priority": {
+      "high": 0,
+      "normal": 0,
+      "low": 0
+    },
+    "delivered_by_priority": {
+      "high": 51,
+      "normal": 50,
+      "low": 49
+    }
+  },
+  "workload_fairness": {
+    "load_variance": 0.16,
+    "load_std": 0.4,
+    "min_assignments": 5,
+    "max_assignments": 7,
+    "assignment_range": 2,
+    "mean_assignments": 6.0
+  },
+  "decision_latency": {
+    "count": 150,
+    "mean_ms": 0.05,
+    "max_ms": 0.27,
+    "min_ms": 0.03,
+    "violations": 0
+  }
+}

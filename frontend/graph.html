@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Graph Analysis — Floyd-Warshall</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Inter:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0d14;color:#e8eaf0;font-family:'Inter',sans-serif;font-size:13px;overflow-x:hidden}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:#111520;border-bottom:1px solid #ffffff12}
+header h1{font-size:14px;font-weight:700;color:#a78bfa}
+.nav{display:flex;gap:8px}
+.nav a{padding:5px 12px;background:#1c2235;border:1px solid #ffffff20;border-radius:6px;color:#8b92a8;text-decoration:none;font-size:11px}
+.nav a:hover{color:#e8eaf0}
+.page{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;height:calc(100vh - 49px);overflow:hidden}
+.col{display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.card{background:#111520;border:1px solid #ffffff12;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card-hdr{padding:9px 14px;border-bottom:1px solid #ffffff12;display:flex;align-items:center;justify-content:space-between;background:#0f1320}
+.card-hdr h2{font-size:11px;font-weight:700;letter-spacing:.3px;color:#a78bfa}
+.card-body{padding:12px;overflow:auto;flex:1}
+/* Path finder */
+.pf-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.pf-row label{font-size:11px;color:#8b92a8}
+.inp{background:#1c2235;border:1px solid #ffffff20;border-radius:6px;padding:5px 10px;color:#e8eaf0;font-family:'JetBrains Mono',monospace;font-size:12px;width:70px}
+.btn{border:none;cursor:pointer;border-radius:6px;padding:6px 14px;font-size:12px;font-weight:600}
+.btn-primary{background:linear-gradient(135deg,#6c63ff,#8b6cf7);color:#fff}
+.btn-ghost{background:#1c2235;border:1px solid #ffffff20;color:#8b92a8}
+.btn-ghost:hover{color:#e8eaf0}
+.path-result{background:#0f1320;border:1px solid #ffffff0a;border-radius:8px;padding:10px;font-family:'JetBrains Mono',monospace;font-size:11px;line-height:1.8}
+.path-node{display:inline-block;padding:2px 8px;background:#6c63ff22;border:1px solid #6c63ff44;border-radius:4px;color:#a78bfa;margin:2px}
+.path-arrow{color:#545c75;margin:0 2px}
+.path-dist{color:#22c55e;font-weight:700}
+.path-none{color:#ef4444}
+/* Distance matrix */
+.matrix-wrap{overflow:auto;font-family:'JetBrains Mono',monospace}
+.matrix-table{border-collapse:collapse;font-size:9px}
+.matrix-table td,.matrix-table th{width:28px;height:22px;text-align:center;border:1px solid #ffffff08;padding:0}
+.matrix-table th{background:#0f1320;color:#545c75;font-weight:600;font-size:8px}
+.mheat{transition:background .3s}
+/* FW Steps */
+.fw-step{padding:8px;background:#0f1320;border-radius:6px;margin-bottom:6px;font-size:10px;font-family:'JetBrains Mono',monospace;border-left:2px solid #6c63ff}
+.fw-step .step-k{color:#a78bfa;font-weight:700}
+.fw-step .step-update{color:#22c55e}
+.fw-step .step-skip{color:#545c75}
+.fw-controls{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid #ffffff12}
+.step-list{flex:1;overflow-y:auto;padding:10px}
+/* Graph visual */
+#graphCanvas{width:100%;height:100%;display:block}
+</style>
+</head>
+<body>
+<header>
+  <h1>📊 Graph Analysis — Floyd-Warshall &amp; Dijkstra</h1>
+  <div style="display:flex;align-items:center;gap:10px">
+    <div style="font-size:11px;color:#545c75">Graph size:</div>
+    <button id="btnSmall" onclick="setMode('small')" style="padding:4px 12px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:700;background:linear-gradient(135deg,#6c63ff,#8b6cf7);color:#fff">Small ≤100 → FW</button>
+    <button id="btnLarge" onclick="setMode('large')" style="padding:4px 12px;border-radius:6px;border:1px solid #ffffff20;cursor:pointer;font-size:11px;font-weight:700;background:#1c2235;color:#8b92a8">Large &gt;100 → Dijkstra</button>
+    <div id="algoChip" style="padding:4px 12px;border-radius:99px;font-size:10px;font-weight:700;background:#6c63ff22;border:1px solid #6c63ff44;color:#a78bfa">Floyd-Warshall active</div>
+    <nav class="nav">
+      <a href="map.html">🗺 Map Sim</a>
+      <a href="index.html">⚡ Dashboard</a>
+    </nav>
+  </div>
+</header>
+<div class="page">
+  <!-- LEFT COL -->
+  <div class="col">
+    <!-- Graph canvas -->
+    <div class="card" style="flex:0 0 320px">
+      <div class="card-hdr"><h2>🔗 Environment Graph (10×10 Grid)</h2><span id="edgeBadge" style="font-size:10px;color:#545c75"></span></div>
+      <div class="card-body" style="padding:0;position:relative">
+        <canvas id="graphCanvas" width="560" height="290"></canvas>
+      </div>
+    </div>
+    <!-- Path Finder -->
+    <div class="card" style="flex:1">
+      <div class="card-hdr"><h2>🛤 Shortest Path Finder</h2><span id="pfAlgoLabel" style="font-size:10px;color:#22c55e;font-weight:700">FW precomputed — O(1) query</span></div>
+      <div class="card-body">
+        <div class="pf-row">
+          <label>From (x,y):</label>
+          <input class="inp" id="pfX1" value="0" placeholder="x"/><input class="inp" id="pfY1" value="0" placeholder="y"/>
+          <label>To:</label>
+          <input class="inp" id="pfX2" value="9" placeholder="x"/><input class="inp" id="pfY2" value="9" placeholder="y"/>
+          <button class="btn btn-primary" onclick="runPath()">Find Path</button>
+        </div>
+        <div id="pathResult" class="path-result"><span style="color:#545c75">Enter coordinates and click Find Path</span></div>
+        <div style="margin-top:12px">
+          <div style="font-size:10px;color:#545c75;margin-bottom:6px">ALGORITHM USED</div>
+          <div id="algoUsed" style="font-size:11px;font-family:'JetBrains Mono',monospace;color:#8b92a8">—</div>
+        </div>
+        <div style="margin-top:12px">
+          <div style="font-size:10px;color:#545c75;margin-bottom:6px">STEP-BY-STEP DIJKSTRA TRACE</div>
+          <div id="dijkstraTrace" style="font-size:10px;font-family:'JetBrains Mono',monospace;line-height:1.8;max-height:180px;overflow-y:auto;background:#0f1320;padding:8px;border-radius:6px;color:#8b92a8"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- RIGHT COL -->
+  <div class="col">
+    <!-- Distance Matrix -->
+    <div class="card" style="flex:0 0 auto">
+      <div class="card-hdr">
+        <h2>📐 Distance Matrix (sample nodes)</h2>
+        <span style="font-size:10px;color:#545c75">Heatmap: darker = farther</span>
+      </div>
+      <div class="card-body"><div class="matrix-wrap" id="matrixWrap"></div></div>
+    </div>
+    <!-- FW Steps -->
+    <div class="card" style="flex:1">
+      <div class="card-hdr"><h2 id="fwPanelTitle">⚙ Floyd-Warshall Steps (k-iteration)</h2><span id="fwAlgoNote" style="font-size:10px;color:#6c63ff">Active for ≤100 nodes</span></div>
+      <div class="fw-controls">
+        <button class="btn btn-primary" id="btnFWStep">▶ Next k</button>
+        <button class="btn btn-ghost" id="btnFWPlay">⏵ Auto</button>
+        <button class="btn btn-ghost" id="btnFWReset">↺ Reset</button>
+        <span style="font-size:11px;color:#545c75">k = <span id="fwK" style="color:#a78bfa;font-weight:700">—</span> / <span id="fwTotal">—</span></span>
+        <span style="font-size:11px;color:#545c75">Updates: <span id="fwUpdates" style="color:#22c55e;font-weight:700">0</span></span>
+      </div>
+      <div class="step-list" id="fwSteps"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Threshold: Issue 3 — FW for small graphs, Dijkstra for large ─────────────
+const FW_THRESHOLD = 100; // nodes
+
+// ── Graph Mode: 'small' uses FW (10x10=100 nodes), 'large' simulates >100 ────
+let graphMode = 'small';
+let curN = 10; // current grid dimension
+let curNodes, curEdges, curTotal;
+
+const INF = 1e9;
+
+function edgeDelay(x,y){ return 1.0+(((x+y)%3===0)?0.3:((x*y)%5===0)?0.5:0); }
+
+function buildGraph(n){
+  curN=n; curNodes=[]; curEdges=[];
+  for(let x=0;x<n;x++) for(let y=0;y<n;y++) curNodes.push([x,y]);
+  for(let x=0;x<n;x++) for(let y=0;y<n;y++){
+    if(x+1<n){ const w=3*edgeDelay(x,y); curEdges.push({ax:x,ay:y,bx:x+1,by:y,w}); }
+    if(y+1<n){ const w=3*edgeDelay(x,y); curEdges.push({ax:x,ay:y,bx:x,by:y+1,w}); }
+  }
+  curTotal=n*n;
+}
+
+function nid(x,y){ return x*curN+y; }
+
+// ── Floyd-Warshall (used when curTotal <= FW_THRESHOLD) ──────────────────────
+let dist, next;
+function buildFW(){
+  const T=curTotal;
+  dist=Array.from({length:T},()=>Array(T).fill(INF));
+  next=Array.from({length:T},()=>Array(T).fill(-1));
+  for(let i=0;i<T;i++) dist[i][i]=0;
+  for(const e of curEdges){
+    const a=nid(e.ax,e.ay),b=nid(e.bx,e.by);
+    if(e.w<dist[a][b]){dist[a][b]=e.w;dist[b][a]=e.w;next[a][b]=b;next[b][a]=a;}
+  }
+  const t0=performance.now();
+  for(let k=0;k<T;k++)
+    for(let i=0;i<T;i++) if(dist[i][k]<INF)
+      for(let j=0;j<T;j++) if(dist[k][j]<INF && dist[i][k]+dist[k][j]<dist[i][j]){
+        dist[i][j]=dist[i][k]+dist[k][j];
+        next[i][j]=next[i][k];
+      }
+  return (performance.now()-t0).toFixed(2);
+}
+
+function getPathFW(ax,ay,bx,by){
+  const a=nid(ax,ay),b=nid(bx,by);
+  if(dist[a][b]>=INF) return null;
+  const path=[];let cur=a;
+  while(cur!==b){path.push(cur);cur=next[cur][b];if(path.length>curTotal) break;}
+  path.push(b);
+  return {path,dist:dist[a][b]};
+}
+
+// Bootstrap with small graph
+buildGraph(10);
+const fwBuildMs=buildFW();
+
+function getPath(ax,ay,bx,by){
+  const a=nid(ax,ay),b=nid(bx,by);
+  if(dist[a][b]>=INF) return null;
+  const path=[];let cur=a;
+  while(cur!==b){path.push(cur);cur=next[cur][b];if(path.length>TOTAL) break;}
+  path.push(b);
+  return {path,dist:dist[a][b]};
+}
+
+// ── Dijkstra with trace ────────────────────────────────────────────────────────
+function dijkstra(ax,ay,bx,by){
+  const src=nid(ax,ay),dst=nid(bx,by);
+  const d=Array(curTotal).fill(INF); d[src]=0;
+  const prev=Array(curTotal).fill(-1);
+  const vis=new Set();
+  const trace=[];
+  const adj=Array.from({length:curTotal},()=>[]);
+  for(const e of curEdges){
+    const a=nid(e.ax,e.ay),b=nid(e.bx,e.by);
+    adj[a].push({to:b,w:e.w});adj[b].push({to:a,w:e.w});
+  }
+  const pq=[[0,src]];
+  while(pq.length){
+    pq.sort((a,b)=>a[0]-b[0]);
+    const [dd,u]=pq.shift();
+    if(vis.has(u)) continue; vis.add(u);
+    const [ux,uy]=[Math.floor(u/curN),u%curN];
+    trace.push(`Visit (${ux},${uy}) dist=${dd.toFixed(1)}`);
+    if(u===dst) break;
+    for(const {to,w} of adj[u]){
+      if(d[u]+w<d[to]){
+        d[to]=d[u]+w; prev[to]=u; pq.push([d[to],to]);
+        const [tx,ty]=[Math.floor(to/curN),to%curN];
+        trace.push(`  Relax (${tx},${ty}) → ${d[to].toFixed(1)}`);
+      }
+    }
+  }
+  if(d[dst]>=INF) return {path:null,dist:INF,trace};
+  const path=[];let cur=dst;
+  while(cur!==-1){path.unshift(cur);cur=prev[cur];}
+  return {path,dist:d[dst],trace};
+}
+
+// ── Mode switcher ─────────────────────────────────────────────────────────────
+function setMode(mode){
+  graphMode=mode;
+  if(mode==='small'){
+    buildGraph(10); // 100 nodes → FW
+    const ms=buildFW();
+    document.getElementById('btnSmall').style.background='linear-gradient(135deg,#6c63ff,#8b6cf7)';
+    document.getElementById('btnSmall').style.color='#fff';
+    document.getElementById('btnLarge').style.background='#1c2235';
+    document.getElementById('btnLarge').style.color='#8b92a8';
+    document.getElementById('algoChip').textContent='Floyd-Warshall active';
+    document.getElementById('algoChip').style.background='#6c63ff22';
+    document.getElementById('algoChip').style.borderColor='#6c63ff44';
+    document.getElementById('algoChip').style.color='#a78bfa';
+    document.getElementById('pfAlgoLabel').textContent=`FW precomputed in ${ms}ms — O(1) query`;
+    document.getElementById('pfAlgoLabel').style.color='#22c55e';
+    document.getElementById('fwPanelTitle').textContent='⚙ Floyd-Warshall Steps (k-iteration)';
+    document.getElementById('fwAlgoNote').textContent='Active: '+curTotal+' nodes ≤ '+FW_THRESHOLD;
+    document.getElementById('fwAlgoNote').style.color='#22c55e';
+  } else {
+    buildGraph(13); // 169 nodes → Dijkstra
+    document.getElementById('btnLarge').style.background='linear-gradient(135deg,#f97316,#ef4444)';
+    document.getElementById('btnLarge').style.color='#fff';
+    document.getElementById('btnSmall').style.background='#1c2235';
+    document.getElementById('btnSmall').style.color='#8b92a8';
+    document.getElementById('algoChip').textContent='Dijkstra active';
+    document.getElementById('algoChip').style.background='#f9731622';
+    document.getElementById('algoChip').style.borderColor='#f9731644';
+    document.getElementById('algoChip').style.color='#f97316';
+    document.getElementById('pfAlgoLabel').textContent=`Dijkstra on-demand — O((V+E) log V) | ${curTotal} nodes > ${FW_THRESHOLD}`;
+    document.getElementById('pfAlgoLabel').style.color='#f97316';
+    document.getElementById('fwPanelTitle').textContent='⚙ Dijkstra Steps (relaxation trace)';
+    document.getElementById('fwAlgoNote').textContent='Active: '+curTotal+' nodes > '+FW_THRESHOLD;
+    document.getElementById('fwAlgoNote').style.color='#f97316';
+  }
+  buildMatrix();
+  drawGraphCanvas();
+  document.getElementById('pathResult').innerHTML='<span style="color:#545c75">Graph rebuilt. Enter coordinates and find path.</span>';
+  document.getElementById('dijkstraTrace').innerHTML='';
+  document.getElementById('algoUsed').textContent='—';
+}
+
+// ── Path Finder UI ────────────────────────────────────────────────────────────
+function runPath(){
+  const maxCoord=curN-1;
+  const x1=+document.getElementById('pfX1').value;
+  const y1=+document.getElementById('pfY1').value;
+  const x2=+document.getElementById('pfX2').value;
+  const y2=+document.getElementById('pfY2').value;
+  if([x1,y1,x2,y2].some(v=>isNaN(v)||v<0||v>maxCoord)){
+    document.getElementById('pathResult').innerHTML=`<span class="path-none">Coordinates must be 0–${maxCoord} for current graph</span>`;return;
+  }
+
+  // ── DECISION: FW for small (≤100 nodes), Dijkstra for large (>100) ──
+  const useFW = curTotal <= FW_THRESHOLD;
+  let resultPath, resultDist, trace=[], buildNote='';
+
+  if(useFW){
+    const t0=performance.now();
+    const fw=getPathFW(x1,y1,x2,y2);
+    const queryMs=(performance.now()-t0).toFixed(3);
+    if(!fw){ document.getElementById('pathResult').innerHTML='<span class="path-none">No path</span>'; return; }
+    resultPath=fw.path; resultDist=fw.dist;
+    buildNote=`Floyd-Warshall | ${curTotal} nodes ≤ ${FW_THRESHOLD} | Query: ${queryMs}ms (O(1) lookup)`;
+    trace=['[FW] Path reconstructed from precomputed next[][] table','[FW] No relaxation needed — result is instant O(1)'];
+  } else {
+    const t0=performance.now();
+    const dk=dijkstra(x1,y1,x2,y2);
+    const queryMs=(performance.now()-t0).toFixed(3);
+    if(!dk.path){ document.getElementById('pathResult').innerHTML='<span class="path-none">No path</span>'; return; }
+    resultPath=dk.path; resultDist=dk.dist; trace=dk.trace;
+    buildNote=`Dijkstra | ${curTotal} nodes > ${FW_THRESHOLD} | Query: ${queryMs}ms (O((V+E)logV))`;
+  }
+
+  document.getElementById('algoUsed').textContent=buildNote;
+  const nodeHtml=resultPath.map(id=>{
+    const x=Math.floor(id/curN),y=id%curN;
+    return `<span class="path-node">(${x},${y})</span>`;
+  }).join('<span class="path-arrow">→</span>');
+  document.getElementById('pathResult').innerHTML=
+    `${nodeHtml}<br><br>Distance: <span class="path-dist">${resultDist.toFixed(1)} min</span> &nbsp;|&nbsp; Hops: <span style="color:#a78bfa">${resultPath.length-1}</span>`;
+
+  const destStr=`${x2},${y2}`;
+  document.getElementById('dijkstraTrace').innerHTML=trace.map(t=>{
+    if(t.startsWith('[FW]')) return `<span style="color:#6c63ff">${t}</span>`;
+    if(t.startsWith('  ')) return `<span style="color:#545c75">${t}</span>`;
+    if(t.includes(destStr)) return `<span style="color:#22c55e;font-weight:700">${t}</span>`;
+    return `<span style="color:#8b92a8">${t}</span>`;
+  }).join('<br>');
+  drawGraphCanvas(resultPath);
+}
+
+// ── Distance Matrix (sample: corner nodes) ────────────────────────────────────
+function buildMatrix(){
+  const picks=Math.min(10,curN);
+  const step=Math.floor(curN/picks);
+  const samples=[];
+  for(let i=0;i<picks;i++) for(let j=0;j<picks;j+=picks-1||1)
+    { if(samples.length<10) samples.push([i*step,j*step]); }
+  if(curTotal>FW_THRESHOLD){
+    // Dijkstra-based matrix for large graphs
+    document.getElementById('matrixWrap').innerHTML=
+      '<div style="color:#f97316;font-size:11px;padding:8px">Large graph (>'+FW_THRESHOLD+' nodes): matrix built via Dijkstra per-row (sample)</div>';
+    let html='<table class="matrix-table"><tr><th></th>';
+    samples.forEach(([x,y])=>html+=`<th style="color:#f97316;font-size:8px">${x},${y}</th>`);
+    html+='</tr>';
+    const vals=[];
+    for(const [ax,ay] of samples){
+      const row=samples.map(([bx,by])=>dijkstra(ax,ay,bx,by).dist);
+      vals.push(...row.filter(v=>v<INF));
+    }
+    const maxV=Math.max(...vals,1);
+    for(let i=0;i<samples.length;i++){
+      const [ax,ay]=samples[i];
+      html+=`<tr><th style="color:#f97316;font-size:8px">${ax},${ay}</th>`;
+      for(let j=0;j<samples.length;j++){
+        const [bx,by]=samples[j];
+        const v=dijkstra(ax,ay,bx,by).dist;
+        const pct=v>=INF?1:v/maxV;
+        const r=Math.round(pct*100);const g=Math.round((1-pct)*160);
+        const bg=i===j?'#f9731633':`rgb(${r},${g},20)`;
+        html+=`<td class="mheat" style="background:${bg};color:#e8eaf0">${v>=INF?'∞':v.toFixed(0)}</td>`;
+      }
+      html+='</tr>';
+    }
+    html+='</table>';
+    document.getElementById('matrixWrap').innerHTML=html;
+    return;
+  }
+  // FW matrix
+  const labels=samples.map(([x,y])=>`${x},${y}`);
+  let html='<table class="matrix-table"><tr><th></th>';
+  labels.forEach(l=>html+=`<th style="color:#6c63ff;font-size:8px">${l}</th>`);
+  html+='</tr>';
+  const vals=[];
+  for(const [ax,ay] of samples){
+    const row=samples.map(([bx,by])=>dist[nid(ax,ay)][nid(bx,by)]);
+    vals.push(...row.filter(v=>v<INF));
+  }
+  const maxV=Math.max(...vals,1);
+  for(let i=0;i<samples.length;i++){
+    const [ax,ay]=samples[i];
+    html+=`<tr><th style="color:#6c63ff;font-size:8px">${ax},${ay}</th>`;
+    for(let j=0;j<samples.length;j++){
+      const [bx,by]=samples[j];
+      const v=dist[nid(ax,ay)][nid(bx,by)];
+      const pct=v>=INF?1:v/maxV;
+      const r=Math.round(pct*100);const g=Math.round((1-pct)*160);
+      const bg=i===j?'#6c63ff33':`rgb(${r},${g},20)`;
+      const txt=v>=INF?'∞':v.toFixed(0);
+      html+=`<td class="mheat" style="background:${bg};color:${i===j?'#a78bfa':'#e8eaf0'}">${txt}</td>`;
+    }
+    html+='</tr>';
+  }
+  html+='</table>';
+  document.getElementById('matrixWrap').innerHTML=html;
+}
+
+// ── Graph Canvas ───────────────────────────────────────────────────────────────
+function drawGraphCanvas(highlightPath){
+  const canvas=document.getElementById('graphCanvas');
+  const ctx=canvas.getContext('2d');
+  const W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0f1320';ctx.fillRect(0,0,W,H);
+  const pad=20,cw=(W-pad*2)/(curN-1),ch=(H-pad*2)/(curN-1);
+  const px=(x)=>pad+x*cw, py=(y)=>pad+y*ch;
+  const hset=new Set(highlightPath||[]);
+  const hpairs=new Set();
+  if(highlightPath) for(let i=0;i<highlightPath.length-1;i++) hpairs.add(`${highlightPath[i]}-${highlightPath[i+1]}`);
+  for(const e of curEdges){
+    const a=nid(e.ax,e.ay),b=nid(e.bx,e.by);
+    const hl=hpairs.has(`${a}-${b}`)||hpairs.has(`${b}-${a}`);
+    ctx.strokeStyle=hl?(graphMode==='small'?'#6c63ffaa':'#f97316aa'):'#ffffff08';
+    ctx.lineWidth=hl?2:0.5;
+    ctx.beginPath();ctx.moveTo(px(e.ax),py(e.ay));ctx.lineTo(px(e.bx),py(e.by));ctx.stroke();
+  }
+  for(let x=0;x<curN;x++) for(let y=0;y<curN;y++){
+    const id=nid(x,y);
+    const hl=hset.has(id);
+    ctx.beginPath();ctx.arc(px(x),py(y),hl?4:curN>10?1.5:2,0,Math.PI*2);
+    ctx.fillStyle=hl?(graphMode==='small'?'#a78bfa':'#f97316'):'#ffffff22';ctx.fill();
+    if(hl){
+      ctx.strokeStyle=graphMode==='small'?'#6c63ff':'#f97316';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle='#e8eaf0';ctx.font='7px Inter';ctx.textAlign='center';
+      ctx.fillText(`${x},${y}`,px(x),py(y)-6);
+    }
+  }
+  const algoLabel=graphMode==='small'?'Floyd-Warshall':'Dijkstra';
+  document.getElementById('edgeBadge').textContent=`${curTotal} nodes • ${curEdges.length} edges • ${algoLabel}`;
+}
+drawGraphCanvas();
+buildMatrix();
+
+// ── Floyd-Warshall Step-by-step ───────────────────────────────────────────────
+let fwK=-1,fwUpdatesCount=0,fwPlaying=false,fwTimer=null;
+const SAMPLE_PAIRS=[[0,1],[0,9],[9,0],[4,5],[2,7],[3,8]];
+
+function fwStep(){
+  fwK++;
+  if(fwK>=curTotal){clearInterval(fwTimer);fwPlaying=false;document.getElementById('btnFWPlay').textContent='⏵ Auto';return;}
+  const kx=Math.floor(fwK/curN),ky=fwK%curN;
+  const stepsEl=document.getElementById('fwSteps');
+  const updates=[];
+  const samplePairs=[[0,1],[0,9],[9,0],[4,5],[2,7],[3,8]];
+  for(const [ai,bi] of samplePairs){
+    const a=nid(...curNodes[ai]),b=nid(...curNodes[bi]);
+    const newD=dist[a][fwK]+dist[fwK][b];
+    if(dist[a][fwK]<INF&&dist[fwK][b]<INF&&newD<dist[a][b])
+      updates.push(`(${curNodes[ai].join(',')})→(${curNodes[bi].join(',')}) improved: ${dist[a][b]<INF?dist[a][b].toFixed(1):'∞'} → ${newD.toFixed(1)}`);
+  }
+  fwUpdatesCount+=updates.length;
+  const div=document.createElement('div');
+  div.className='fw-step';
+  div.innerHTML=`<span class="step-k">k=${fwK} via (${kx},${ky})</span> &nbsp;`+
+    (updates.length?updates.map(u=>`<div class="step-update">✓ ${u}</div>`).join('')
+    :`<span class="step-skip">No improvements in sampled pairs</span>`);
+  stepsEl.prepend(div);
+  while(stepsEl.children.length>30) stepsEl.removeChild(stepsEl.lastChild);
+  document.getElementById('fwK').textContent=fwK;
+  document.getElementById('fwTotal').textContent=curTotal-1;
+  document.getElementById('fwUpdates').textContent=fwUpdatesCount;
+}
+
+document.getElementById('btnFWStep').addEventListener('click',fwStep);
+document.getElementById('btnFWPlay').addEventListener('click',function(){
+  if(fwPlaying){clearInterval(fwTimer);fwPlaying=false;this.textContent='⏵ Auto';}
+  else{fwPlaying=true;this.textContent='⏸ Pause';fwTimer=setInterval(fwStep,120);}
+});
+document.getElementById('btnFWReset').addEventListener('click',()=>{
+  clearInterval(fwTimer);fwPlaying=false;fwK=-1;fwUpdatesCount=0;
+  document.getElementById('btnFWPlay').textContent='⏵ Auto';
+  document.getElementById('fwK').textContent='—';
+  document.getElementById('fwUpdates').textContent='0';
+  document.getElementById('fwSteps').innerHTML='';
+});
+</script>
+</body>
+</html>

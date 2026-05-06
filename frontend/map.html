@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Map Simulation — Step-by-Step Analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #07090f; --bg2: #0e1117; --bg3: #141824;
+      --border: #ffffff14; --border2: #ffffff22;
+      --text: #f0f2f8; --text2: #9aa3b8; --text3: #5a6278;
+      --accent: #7c6fff; --accent2: #a89fff;
+      --green: #20d45e; --red: #f04f4f; --orange: #f98c2f; --blue: #4a9eff;
+      --radius: 12px; --font: 'Inter', sans-serif; --mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--text); font-family: var(--font);
+      height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+    }
+
+    /* ── Header ────────────────────────────────────────── */
+    header {
+      height: 56px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 24px; background: var(--bg2);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { font-size: 16px; font-weight: 800; background: linear-gradient(90deg, #7c6fff, #b06bff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .nav-links { display: flex; gap: 10px; }
+    .nav-btn {
+      text-decoration: none; font-size: 11px; font-weight: 700; color: var(--text2);
+      padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg3); transition: .2s;
+    }
+    .nav-btn:hover { border-color: var(--accent); color: #fff; }
+
+    /* ── Main Layout ───────────────────────────────────── */
+    main { display: grid; grid-template-columns: 1fr 340px; flex: 1; overflow: hidden; }
+    .sim-panel { display: flex; flex-direction: column; padding: 16px; gap: 16px; overflow-y: auto; }
+    .info-panel { border-left: 1px solid var(--border); background: var(--bg2); display: flex; flex-direction: column; overflow-y: auto; }
+
+    /* ── Controls ──────────────────────────────────────── */
+    .controls {
+      display: flex; align-items: center; gap: 12px; padding: 12px 20px;
+      background: var(--bg3); border-radius: var(--radius); border: 1px solid var(--border2);
+    }
+    .btn {
+      border: none; cursor: pointer; padding: 8px 16px; border-radius: 8px;
+      font-size: 12px; font-weight: 700; transition: .2s; font-family: var(--font);
+    }
+    .btn--primary { background: var(--accent); color: #fff; }
+    .btn--ghost { background: var(--bg); border: 1px solid var(--border2); color: var(--text2); }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.1); }
+    .btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    select { background: var(--bg); color: var(--text); border: 1px solid var(--border2); padding: 6px; border-radius: 6px; font-size: 12px; }
+
+    /* ── Grid Map ──────────────────────────────────────── */
+    .grid-container {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px;
+    }
+    table { border-collapse: collapse; background: #000; border: 1px solid #ffffff10; }
+    td {
+      width: 48px; height: 48px; border: 1px solid #ffffff08;
+      position: relative; font-size: 10px; vertical-align: top;
+      transition: .2s;
+    }
+    td:hover { background: #ffffff05; }
+    .cell-coord { position: absolute; top: 2px; left: 3px; color: var(--text3); font-size: 8px; font-family: var(--mono); }
+    .cell-content {
+      width: 100%; height: 100%; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 2px; padding-top: 10px;
+    }
+
+    /* Cell markers */
+    .m-agent { color: var(--accent); font-weight: 800; font-size: 10px; font-family: var(--mono); }
+    .m-order { font-weight: 800; width: 14px; height: 14px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 8px; }
+    .pri-high { background: #f04f4f30; color: var(--red); border: 1px solid #f04f4f60; }
+    .pri-normal { background: #f98c2f30; color: var(--orange); border: 1px solid #f98c2f60; }
+    .pri-low { background: #20d45e30; color: var(--green); border: 1px solid #20d45e60; }
+    .m-transit { animation: pulse-orange 2s infinite; font-weight: 800; color: var(--orange); }
+    @keyframes pulse-orange { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+    /* ── Info Panels ───────────────────────────────────── */
+    .card { border-bottom: 1px solid var(--border); }
+    .card-h { padding: 12px 16px; background: var(--bg3); font-size: 11px; font-weight: 700; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; display: flex; justify-content: space-between; }
+    .card-b { padding: 12px; }
+
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center; }
+    .stat-v { font-family: var(--mono); font-size: 18px; font-weight: 800; color: var(--accent2); }
+    .stat-l { font-size: 9px; color: var(--text3); margin-top: 2px; font-weight: 700; }
+
+    .log-list { font-family: var(--mono); font-size: 10px; line-height: 1.4; max-height: 200px; overflow-y: auto; }
+    .ev { border-left: 2px solid var(--border); padding-left: 8px; margin-bottom: 6px; }
+    .ev-assign { border-color: var(--accent); color: var(--accent2); }
+    .ev-deliver { border-color: var(--green); color: var(--green); }
+    .ev-warn { border-color: var(--orange); color: var(--orange); }
+
+    /* ── Numerical Analysis ────────────────────────────── */
+    .matrix-mini { font-family: var(--mono); font-size: 8px; border-collapse: collapse; margin-top: 8px; }
+    .matrix-mini td { width: 22px; height: 18px; text-align: center; border: 1px solid #ffffff05; padding: 0; }
+    .matrix-mini th { color: var(--text3); font-weight: normal; }
+    .m-val { opacity: 0.8; }
+
+    .scoring-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    .scoring-table th { text-align: left; padding: 6px; color: var(--text3); border-bottom: 1px solid var(--border); }
+    .scoring-table td { padding: 6px; border-bottom: 1px solid #ffffff05; }
+    .val-good { color: var(--green); }
+    .val-bad { color: var(--red); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div style="font-size:20px">⚡</div>
+    <h1>STEP-BY-STEP MAP SIM</h1>
+  </div>
+  <div class="nav-links">
+    <a href="index.html" class="nav-btn">📊 Dashboard</a>
+    <a href="graph.html" class="nav-btn">🏗 Graph Tool</a>
+  </div>
+</header>
+
+<main>
+  <section class="sim-panel">
+    <div class="controls">
+      <button class="btn btn--primary" id="btnStep">Next Step</button>
+      <button class="btn btn--ghost" id="btnPlay">⏵ Auto Play</button>
+      <select id="speedSel">
+        <option value="1000">1.0s / step</option>
+        <option value="500">0.5s / step</option>
+        <option value="200">0.2s / step</option>
+        <option value="50">Real-time</option>
+      </select>
+      <div style="margin-left:auto; font-family:var(--mono); color:var(--text2); font-size:12px">
+        T+<span id="elapsedVal">0</span>m | Tick <span id="tickVal">0</span>
+      </div>
+      <button class="btn btn--ghost" id="btnReset">↺ Reset</button>
+    </div>
+
+    <div class="grid-container">
+      <table id="simGrid"></table>
+      <div style="margin-top:12px; display:flex; gap:16px; font-size:10px; color:var(--text2)">
+        <span><span style="color:var(--accent)">●</span> Agent</span>
+        <span><span style="color:var(--red)">■</span> High</span>
+        <span><span style="color:var(--orange)">■</span> Normal</span>
+        <span><span style="color:var(--green)">■</span> Low</span>
+        <span><span style="color:var(--orange)">→</span> In-Transit</span>
+      </div>
+    </div>
+
+    <div class="card" style="border:1px solid var(--border); border-radius:var(--radius)">
+      <div class="card-h">Assignment Analysis (Numerical)</div>
+      <div class="card-b" id="analysisWrap">
+        <div style="color:var(--text3); font-size:11px; text-align:center; padding:20px">Run simulation to see candidate scores...</div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="info-panel">
+    <div class="card">
+      <div class="card-h">Real-time Metrics</div>
+      <div class="card-b">
+        <div class="stats-grid">
+          <div class="stat"><div class="stat-v" id="stDelivered">0</div><div class="stat-l">DELIVERED</div></div>
+          <div class="stat"><div class="stat-v" id="stPending">0</div><div class="stat-l">PENDING</div></div>
+          <div class="stat"><div class="stat-v" id="stTransit">0</div><div class="stat-l">IN-TRANSIT</div></div>
+          <div class="stat"><div class="stat-v" id="stAgents">25</div><div class="stat-l">AVAILABLE</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="flex:1; display:flex; flex-direction:column">
+      <div class="card-h">Tick Events</div>
+      <div class="card-b" style="flex:1; overflow-y:auto">
+        <div class="log-list" id="eventLog"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">Grid Topology Sample (Dists)</div>
+      <div class="card-b" id="topologyWrap"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+// ─── DATA & STATE ─────────────────────────────────────────────────────────────
+const N = 10;
+let tick = 0, elapsed = 0, done = false;
+let orders = [], agents = [], inFlight = [];
+let events = [];
+
+// Constraints from CSV
+const C = {
+  maxActive: 2,
+  latencyTarget: 5,
+  defaultSLA: 50,
+  priHigh: 1.5,
+  priNormal: 1.0,
+  priLow: 0.8
+};
+
+// Objective Weights (importance balance)
+const W = { time: 0.35, sla: 0.30, load: 0.20, pri: 0.10, rating: 0.05 };
+
+function initSim() {
+  tick = 0; elapsed = 0; done = false;
+  events = [];
+  // 25 Agents
+  agents = [];
+  for(let i=0; i<25; i++) {
+    agents.push({ id: `A${(i+1).toString().padStart(3,'0')}`, x: (i%5)*2, y: Math.floor(i/5)*2, active: [], total: 0, rating: 4.5 });
+  }
+  // 150 orders
+  orders = [];
+  const priorities = ['high', 'normal', 'low'];
+  for(let i=0; i<150; i++) {
+    const p = priorities[Math.floor(Math.random()*3)];
+    orders.push({
+      id: (i+1).toString().padStart(4,'0'),
+      x: Math.floor(Math.random()*10), y: Math.floor(Math.random()*10),
+      priority: p,
+      state: 'PENDING',
+      timestamp: Math.floor(Math.random()*120),
+      sla: C.defaultSLA, // Use default SLA
+      agentId: null
+    });
+  }
+  inFlight = [];
+  buildTopologyMatrix();
+}
+
+// Simple Manhattan + small random delay to simulate graph
+const dist = (ax,ay,bx,by) => Math.abs(ax-bx) + Math.abs(ay-by) + (Math.random()*0.5);
+
+// ─── LOGIC ────────────────────────────────────────────────────────────────────
+function stepOnce() {
+  if(done) return;
+  tick++;
+  elapsed += 1;
+  const currentEvents = [];
+
+  // 1. Arrival
+  orders.forEach(o => {
+    if(o.state === 'PENDING' && o.timestamp === elapsed) {
+      currentEvents.push({ type: 'info', msg: `T+${elapsed}: Order ${o.id} arrived at (${o.x},${o.y})` });
+    }
+  });
+
+  // 2. Assignment
+  const pending = orders.filter(o => o.state === 'PENDING' && o.timestamp <= elapsed)
+    .sort((a,b) => {
+      const p = {high:0, normal:1, low:2};
+      return p[a.priority] - p[b.priority] || a.timestamp - b.timestamp;
+    });
+
+  let bestAnalysis = null;
+
+  for(const o of pending) {
+    const avail = agents.filter(a => a.active.length < C.maxActive);
+    if(!avail.length) break;
+
+    const candidates = avail.map(a => {
+      const d = dist(a.x, a.y, o.x, o.y);
+      const slaRisk = Math.max(0, o.sla - (elapsed - o.timestamp + d));
+      const workload = a.total;
+      const pw = { high: C.priHigh, normal: C.priNormal, low: C.priLow };
+      const priValue = pw[o.priority];
+      
+      // Score: lower is better. Scale priority so higher multiplier = lower score.
+      const score = (d * W.time) + ( (1/Math.max(1,slaRisk)) * 20 * W.sla) + (workload * W.load) - (priValue * 5 * W.pri);
+      return { agent: a, score, d, slaRisk, workload, priValue };
+    }).sort((a,b) => a.score - b.score);
+
+    const best = candidates[0];
+    o.state = 'ASSIGNED'; o.agentId = best.agent.id;
+    best.agent.active.push(o.id);
+    best.agent.total++;
+    
+    inFlight.push({ order: o, agent: best.agent, rem: best.d, target: [o.x, o.y] });
+    currentEvents.push({ type: 'assign', msg: `T+${elapsed}: ${o.id} (${o.priority}) → ${best.agent.id} (Score: ${best.score.toFixed(2)})` });
+    
+    // Store for analysis display
+    bestAnalysis = { order: o, candidates: candidates.slice(0,5) };
+  }
+
+  // 3. Move & Deliver
+  const stillFlying = [];
+  inFlight.forEach(f => {
+    f.rem -= 1;
+    if(f.rem <= 0) {
+      f.order.state = 'DELIVERED';
+      f.agent.active = f.agent.active.filter(id => id !== f.order.id);
+      f.agent.x = f.target[0]; f.agent.y = f.target[1];
+      currentEvents.push({ type: 'deliver', msg: `T+${elapsed}: ${f.order.id} delivered by ${f.agent.id}` });
+    } else {
+      f.order.state = 'IN_TRANSIT';
+      stillFlying.push(f);
+    }
+  });
+  inFlight = stillFlying;
+
+  events = [...currentEvents, ...events].slice(0, 50);
+  if(orders.every(o => o.state === 'DELIVERED')) done = true;
+  
+  if(bestAnalysis) updateAnalysis(bestAnalysis);
+}
+
+// ─── RENDERING ────────────────────────────────────────────────────────────────
+function buildGrid() {
+  const table = document.getElementById('simGrid');
+  let html = '';
+  for(let y=0; y<N; y++) {
+    html += '<tr>';
+    for(let x=0; x<N; x++) {
+      html += `<td id="cell-${x}-${y}"><span class="cell-coord">${x},${y}</span><div class="cell-content"></div></td>`;
+    }
+    html += '</tr>';
+  }
+  table.innerHTML = html;
+}
+
+function updateUI() {
+  // Reset cells
+  for(let x=0; x<N; x++) for(let y=0; y<N; y++) {
+    document.getElementById(`cell-${x}-${y}`).querySelector('.cell-content').innerHTML = '';
+  }
+
+  // Orders
+  orders.forEach(o => {
+    if(o.state === 'DELIVERED') return;
+    const cell = document.getElementById(`cell-${o.x}-${o.y}`).querySelector('.cell-content');
+    const marker = document.createElement('div');
+    marker.className = `m-order pri-${o.priority} ${o.state === 'IN_TRANSIT' ? 'm-transit' : ''}`;
+    marker.textContent = o.priority[0].toUpperCase();
+    cell.appendChild(marker);
+  });
+
+  // Agents
+  agents.forEach(a => {
+    const cell = document.getElementById(`cell-${a.x}-${a.y}`).querySelector('.cell-content');
+    const marker = document.createElement('div');
+    marker.className = 'm-agent';
+    marker.textContent = '●';
+    marker.title = a.id;
+    cell.appendChild(marker);
+  });
+
+  // Info
+  document.getElementById('tickVal').textContent = tick;
+  document.getElementById('elapsedVal').textContent = elapsed;
+  document.getElementById('stDelivered').textContent = orders.filter(o => o.state === 'DELIVERED').length;
+  document.getElementById('stPending').textContent = orders.filter(o => o.state === 'PENDING').length;
+  document.getElementById('stTransit').textContent = inFlight.length;
+  document.getElementById('stAgents').textContent = agents.filter(a => a.active.length < 2).length;
+
+  const logEl = document.getElementById('eventLog');
+  logEl.innerHTML = events.map(e => `<div class="ev ev-${e.type}">${e.msg}</div>`).join('');
+}
+
+function updateAnalysis(analysis) {
+  const wrap = document.getElementById('analysisWrap');
+  let html = `<div style="font-size:12px; margin-bottom:8px; font-weight:700">Deciding Agent for Order ${analysis.order.id} (${analysis.order.priority})</div>`;
+  html += `<table class="scoring-table">
+    <tr><th>Agent</th><th>Dist</th><th>SLA</th><th>Load</th><th>Pri W</th><th>Final Score</th></tr>`;
+  analysis.candidates.forEach((c, idx) => {
+    html += `<tr style="${idx===0?'background:#7c6fff20':''}">
+      <td style="font-weight:800; color:${idx===0?'var(--accent2)':'#fff'}">${c.agent.id}</td>
+      <td>${c.d.toFixed(1)}</td>
+      <td class="${c.slaRisk < 10 ? 'val-bad' : 'val-good'}">${c.slaRisk.toFixed(0)}m</td>
+      <td>${c.workload}</td>
+      <td style="color:var(--accent2)">×${c.priValue.toFixed(1)}</td>
+      <td style="font-family:var(--mono); font-weight:700">${c.score.toFixed(2)}</td>
+    </tr>`;
+  });
+  html += `</table><div style="font-size:9px; color:var(--text3); margin-top:8px">Weights: T:${W.time} S:${W.sla} L:${W.load} P:${W.pri} R:${W.rating}</div>`;
+  wrap.innerHTML = html;
+}
+
+function buildTopologyMatrix() {
+  const wrap = document.getElementById('topologyWrap');
+  let html = `<table class="matrix-mini"><tr><th></th>`;
+  for(let i=0; i<8; i++) html += `<th>${i}</th>`;
+  html += '</tr>';
+  for(let y=0; y<8; y++) {
+    html += `<tr><th>${y}</th>`;
+    for(let x=0; x<8; x++) {
+      const v = dist(0,0,x,y).toFixed(0);
+      const opacity = Math.min(1, 0.2 + (v/16));
+      html += `<td style="background:rgba(124,111,255,${opacity*0.3})" class="m-val">${v}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</table>';
+  wrap.innerHTML = html;
+}
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+buildGrid();
+initSim();
+updateUI();
+
+document.getElementById('btnStep').onclick = () => { stepOnce(); updateUI(); };
+let playId = null;
+document.getElementById('btnPlay').onclick = function() {
+  if(playId) { clearInterval(playId); playId = null; this.textContent = '⏵ Auto Play'; return; }
+  this.textContent = '⏸ Pause';
+  playId = setInterval(() => { if(done) { clearInterval(playId); playId = null; return; } stepOnce(); updateUI(); }, 200);
+};
+document.getElementById('btnReset').onclick = () => { clearInterval(playId); playId = null; initSim(); updateUI(); document.getElementById('btnPlay').textContent='⏵ Auto Play'; };
+
+</script>
+</body>
+</html>
